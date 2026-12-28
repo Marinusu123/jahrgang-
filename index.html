@@ -52,7 +52,10 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const rnd=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>ABC[b%32]).join('');
 const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
-const PID=ls.get('jg-pid')||rnd(12);ls.set('jg-pid',PID);
+// ?gast: zweiter Spieler im selben Browser, z. B. zum Testen
+const GAST=location.search=='?gast';let PID=null;
+try{if(GAST){PID=sessionStorage.getItem('jg-gast')||rnd(12);sessionStorage.setItem('jg-gast',PID)}}catch(e){}
+if(!PID){PID=ls.get('jg-pid')||rnd(12);ls.set('jg-pid',PID)}
 
 // H: vollständiger Stand (nur beim Host). V: öffentlicher Stand, den alle anzeigen.
 let H=null,V=null,code='',cli=null,seenAt=0,err='',draft={name:'',code:''},PREV={},audioFor=null,wantPlay=false,busy=false;
