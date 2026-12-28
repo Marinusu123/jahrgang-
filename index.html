@@ -40,13 +40,13 @@ ol{padding-left:22px;margin:8px 0}li{margin:6px 0}summary{font-weight:800;min-he
 </style></head><body>
 <div id="net" role="status"></div><div id="bar"><button id="pp">Song abspielen</button></div>
 <main id="app"></main><audio id="au" playsinline preload="auto"></audio>
-<script src="mqtt.min.js"></script><script src="qrcode.js"></script><script src="songs.js?v=3"></script>
+<script src="mqtt.min.js"></script><script src="qrcode.js"></script><script src="songs.js?v=6"></script>
 <script>
 {
 const $=i=>document.getElementById(i),app=$('app'),au=$('au');
 const LOCAL=['localhost','127.0.0.1'].includes(location.hostname);
 const BROKER=LOCAL?{E:'ws://localhost:8888'}:{C:'wss://mqtt.eclipseprojects.io:443/mqtt',E:'wss://broker.emqx.io:8084/mqtt',H:'wss://broker.hivemq.com:8884/mqtt'};
-const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',VER=5;
+const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',VER=6;
 const COL=['#ffc928','#7fd6ff','#ffa9c6','#a8e05f','#ffab5c','#cdb9ff','#6fe3c4','#f3e9d2'];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
@@ -63,28 +63,34 @@ let H=null,V=null,code='',cli=null,seenAt=0,err='',draft={name:'',code:''},PREV=
 const topic=x=>'jahrgang-musikspiel/'+code+'/'+x;
 
 /* ---------- Spielregeln (Host) ---------- */
-const pool=()=>SONGS.map((s,i)=>i).filter(i=>SONGS[i].y>=H.from&&(H.mode=='mix'||SONGS[i].d==(H.mode=='de'?1:0)));
+const pool=()=>songsOf(H.mode,H.from);
 function draw(){
   const used=new Set(H.teams.flatMap(t=>t.cards));if(H.song!=null)used.add(H.song);
   let p=pool().filter(i=>!used.has(i)&&!H.seen.includes(i));
   if(!p.length){H.seen=[];p=pool().filter(i=>!used.has(i))}
-  if(!p.length)p=SONGS.map((s,i)=>i).filter(i=>!used.has(i));
+  if(!p.length)p=songsOf('mix',1950).filter(i=>!used.has(i));
   const known=p.filter(i=>PREV[SONGS[i].t+'|'+SONGS[i].a]);
   const i=shuf(known.length?known:p)[0];H.seen.push(i);return i;
 }
 const fits=(cards,slot,y)=>(slot==0||SONGS[cards[slot-1]].y<=y)&&(slot==cards.length||SONGS[cards[slot]].y>=y);
 const add=(t,i)=>{t.cards.push(i);t.cards.sort((a,b)=>SONGS[a].y-SONGS[b].y)};
 const go=p=>{H.phase=p;H.step++};
-function round(){H.song=draw();H.slot=null;H.vetos=[];H.pass=[];H.bonus=false;H.check=null;H.known=null;H.win=null;go('place');loadSong()}
+function round(){H.song=draw();H.slot=null;H.vetos=[];H.pass=[];H.bonus=false;H.check=null;H.known=null;H.peeked=[];H.round=(H.round||0)+1;H.win=null;go('place');loadSong()}
 function begin(first){H.teams.forEach(t=>{t.chips=0;t.cards=[]});H.song=null;H.first=H.turn=first;H.teams.forEach(t=>t.cards.push(draw()));round()}
-const open=()=>H.teams.map((t,i)=>i).filter(i=>i!=H.turn&&!(H.check&&H.check.t==i&&H.teams.length>2)&&H.teams[i].chips>0&&!H.pass.includes(i)&&!H.vetos.some(v=>v.t==i));
+const open=()=>H.teams.map((t,i)=>i).filter(i=>i!=H.turn&&!((H.peeked||[]).includes(i)&&H.teams.length>2)&&H.teams[i].chips>0&&!H.pass.includes(i)&&!H.vetos.some(v=>v.t==i));
 const full=()=>H.vetos.length>=H.teams[H.turn].cards.length;
 // Veto gibt es nur, wenn der Song richtig lag und ein anderes Team Titel und Interpret bestätigt
-function award(){const T=H.teams[H.turn];if(H.phase=='reveal'&&H.win===H.turn&&H.known&&!H.bonus&&!T.chips){H.bonus=true;T.chips=1}}
+function award(){const T=H.teams[H.turn];if(H.phase!='reveal'||H.win!==H.turn)return;if(H.known&&!H.bonus&&!T.chips){H.bonus=true;T.chips=1}else if(!H.known&&H.bonus){H.bonus=false;T.chips=0}}
 function reveal(){
   const c=H.teams[H.turn].cards,y=SONGS[H.song].y;let w=null;
   if(fits(c,H.slot,y))w=H.turn;else{const v=H.vetos.find(v=>fits(c,v.slot,y));if(v)w=v.t}
   H.win=w;if(w!=null)add(H.teams[w],H.song); go('reveal');award();
+}
+let acks=[];
+function receive(m){
+  if(!H||!m||typeof m!='object'||typeof m.p!='string')return;
+  if(typeof m.id=='string'){if(acks.includes(m.id))return push();acks.push(m.id);acks=acks.slice(-24)}
+  act(m.p,m);push();
 }
 function act(pid,m){
   if(!H||!m||typeof m!='object')return;
@@ -94,20 +100,20 @@ function act(pid,m){
     else if(H.phase=='lobby'&&H.teams.length<8&&typeof m.n=='string'){const n=m.n.trim().slice(0,18)||'Team '+(H.teams.length+1);H.teams.push({n,chips:0,cards:[]});H.members[pid]=H.teams.length-1}
     return push();
   }
-  if(m.s!==H.step)return;
+  if(a=='check'||a=='judge'?m.r!==H.round:m.s!==H.step)return;
   const P=H.phase,T=H.teams[H.turn],okSlot=Number.isInteger(m.v)&&T&&m.v>=0&&m.v<=T.cards.length;
   if(a=='restart'&&host&&P!='lobby')begin(0);
   else if(P=='lobby'&&host){
     if(a=='start'&&H.teams.length>1)begin(0);
     else if(a=='kick'&&H.teams[m.v]){H.teams.splice(m.v,1);for(const p in H.members){if(H.members[p]==m.v)delete H.members[p];else if(H.members[p]>m.v)H.members[p]--}}
-    else if(a=='set'&&m.v){if(['mix','int','de'].includes(m.v.mode))H.mode=m.v.mode;if(+m.v.from)H.from=+m.v.from;if(+m.v.goal)H.goal=+m.v.goal}
+    else if(a=='set'&&m.v){if(Object.hasOwn(EDITIONS,m.v.mode))H.mode=m.v.mode;if(+m.v.from)H.from=+m.v.from;if(+m.v.goal)H.goal=+m.v.goal}
     else return;
   }else if(P=='place'&&a=='slot'&&mine&&okSlot)H.slot=m.v;
   else if(P=='place'&&a=='lock'&&mine&&H.slot!=null){go('veto');if(!open().length)reveal()}
   else if(P=='place'&&a=='swap'&&mine&&T.chips>0){T.chips--;round()}
   else if(P=='place'&&a=='skip'&&host){H.turn=(H.turn+1)%H.teams.length;round()}
-  else if((P=='place'||P=='veto')&&a=='check'&&t!=null&&!mine&&!H.check){H.check={p:pid,t};if(P=='veto'&&!open().length)reveal()}
-  else if(a=='judge'&&t!=null&&!mine&&((P=='place'||P=='veto')&&H.check&&H.check.p==pid||P=='reveal'&&H.known==null)){H.known=m.v==1;award()}
+  else if((P=='place'||P=='veto')&&a=='check'&&t!=null&&!mine&&!(H.check&&H.check.p==pid)){H.check={p:pid,t};H.known=null;(H.peeked=H.peeked||[]).push(t);if(P=='veto'&&!open().length)reveal()}
+  else if(a=='judge'&&t!=null&&!mine&&((P=='place'||P=='veto')&&H.check&&H.check.p==pid||P=='reveal')){H.known=m.v==1;award()}
   else if(P=='veto'&&a=='veto'&&t!=null&&open().includes(t)&&okSlot&&m.v!=H.slot&&!H.vetos.some(v=>v.slot==m.v)){H.teams[t].chips--;H.vetos.push({t,slot:m.v});if(!open().length||full())reveal()}
   else if(P=='veto'&&a=='pass'&&t!=null&&open().includes(t)){H.pass.push(t);if(!open().length)reveal()}
   else if(P=='veto'&&a=='reveal'&&host)reveal();
@@ -120,7 +126,7 @@ function act(pid,m){
 }
 function push(){
   if(!H)return;const{seen,song,...o}=H;
-  V={...o,ver:VER,song:H.phase=='reveal'?song:null,peek:H.check&&H.phase!='win'&&H.phase!='lobby'?song:null,open:H.phase=='veto'?open():[]};ls.set('jg-host',H);
+  V={...o,ver:VER,ack:acks,song:H.phase=='reveal'?song:null,peek:H.check&&H.phase!='win'&&H.phase!='lobby'?song:null,open:H.phase=='veto'?open():[]};ls.set('jg-host',H);
   if(cli&&cli.connected)cli.publish(topic('state'),JSON.stringify(V),{retain:true,qos:1});
   render();
 }
@@ -129,16 +135,20 @@ function connect(letter,ok,fail){
   if(cli){cli.end(true);cli=null}
   const c=mqtt.connect(BROKER[letter],{clientId:'jg_'+PID+'_'+rnd(4),connectTimeout:7000,reconnectPeriod:2000,keepalive:20});cli=c;
   let first=true;const to=setTimeout(()=>{if(first&&fail){first=false;c.end(true);fail()}},7000);
-  c.on('connect',()=>{if(c!==cli)return;if(first){first=false;clearTimeout(to);ok()}sub();net()});
+  c.on('connect',()=>{if(c!==cli)return;if(first){first=false;clearTimeout(to);ok()}sub();net();if(!H)flush()});
   c.on('close',net);c.on('error',()=>{});
   c.on('message',(tp,b)=>{if(c!==cli)return;if(!H&&tp==topic('state')&&!b.length){if(V){err='Das Spiel wurde beendet.';leave()}return}let m;try{m=JSON.parse(b.toString())}catch(e){return}
-    if(H){if(tp==topic('act')&&m&&typeof m.p=='string')act(m.p,m)}
-    else if(tp==topic('state')&&m&&Array.isArray(m.teams)){seenAt=Date.now();V=m;net();render()}
+    if(H){if(tp==topic('act'))receive(m)}
+    else if(tp==topic('state')&&m&&Array.isArray(m.teams)){seenAt=Date.now();V=m;if(pend&&(m.ack||[]).includes(pend.m.id)){pend=null;html=''}net();render()}
   });
 }
 function sub(){if(!cli||!code)return;cli.subscribe(topic(H?'act':'state'),{qos:1});if(H)push()}
-function send(a,v){const m={a,v,s:V&&V.step,p:PID};if(a=='join'){Object.assign(m,v);delete m.v}
-  if(H)act(PID,m);else if(cli&&cli.connected)cli.publish(topic('act'),JSON.stringify(m),{qos:1})}
+let pend=null;
+function flush(){if(pend&&cli&&cli.connected){pend.n++;cli.publish(topic('act'),JSON.stringify(pend.m),{qos:1})}}
+// Kommt keine Bestätigung vom Host, wird der Tipp wiederholt. Nach 5 Versuchen ist der Knopf wieder frei.
+setInterval(()=>{if(!pend)return;if(pend.n>=5||Date.now()-pend.t>15000){pend=null;html='';$('net').textContent='Das hat nicht geklappt. Tippt nochmal.';$('net').style.display='block';render()}else flush()},1500);
+function send(a,v){const m={a,v,s:V&&V.step,r:V&&V.round,p:PID,id:rnd(8)};if(a=='join'){Object.assign(m,v);delete m.v}
+  if(H)act(PID,m);else{pend={m,n:0,t:Date.now()};flush()}}
 function net(){let t='';if(code){if(!cli||!cli.connected)t='Verbindung wird aufgebaut …';else if(!H&&V&&Date.now()-seenAt>45000)t='Das Handy mit der Musik ist gerade nicht erreichbar.'}
   $('net').textContent=t;$('net').style.display=t?'block':'none'}
 setInterval(()=>{if(H&&cli&&cli.connected)cli.publish(topic('state'),JSON.stringify(V),{retain:true});net()},15000);
@@ -159,7 +169,7 @@ function leave(){if(H){if(cli)cli.publish(topic('state'),'',{retain:true});const
 /* ---------- Musik (nur Host-Handy) ---------- */
 async function lookup(s){
   const k=s.t+'|'+s.a;if(PREV[k])return PREV[k];
-  try{const r=await fetch('https://itunes.apple.com/search?entity=song&country=de&limit=25&term='+encodeURIComponent(k.replace('|',' ')));const p=pick((await r.json()).results,s);if(p)return PREV[k]=[p.previewUrl,p.trackViewUrl]}catch(e){}
+  try{const r=await fetch('https://itunes.apple.com/search?entity=song&country=de&limit=25&term='+encodeURIComponent(query(s)));const p=pick((await r.json()).results,s);if(p)return PREV[k]=[p.previewUrl,p.trackViewUrl]}catch(e){}
   return null;
 }
 async function loadSong(auto=true){
@@ -201,14 +211,15 @@ function check(me){
   const c=V.check,s=V.peek!=null&&SONGS[V.peek];
   if(me==V.turn)return `<p>${c?name(c.t)+' prüft eure Antwort.':'Sagt Titel und Interpret laut, bevor ihr festlegt. Ein anderes Team prüft das.'}</p>`;
   if(!c)return `<div class="box stack" style="margin-top:16px"><b>Wer prüft Titel und Interpret?</b>${btn('check','Song nachschauen')}${V.teams.length>2&&V.teams[me].chips?'<p style="font-size:14px">Wer nachschaut, kann in dieser Runde kein Veto einsetzen.</p>':''}</div>`;
-  if(c.p!=PID)return `<p>${name(c.t)} prüft Titel und Interpret.</p>`;
+  if(c.p!=PID)return `<div class="box stack" style="margin-top:16px"><div>${name(c.t)} prüft Titel und Interpret.</div>${btn('check','Lieber selbst nachschauen','plain')}</div>`;
   return s?`<div class="box stack" style="margin-top:16px"><div>Nur für euch, nichts verraten:</div><h2>${esc(s.t)}</h2><div>${esc(s.a)}</div><b>Hat ${name(V.turn)} beides gesagt?</b>${judge()}</div>`:'';
 }
-const verdict=me=>{const o=V.win===V.turn;if(V.bonus)return `<p style="font-weight:800">Titel und Interpret bestätigt. ${name(V.turn)} verdient ein Veto!</p>`;
-  if(V.known===true)return `<p>Titel und Interpret gewusst.${o?' Ein Veto ist aber schon da, mehr als eins geht nicht.':' Für ein Veto muss auch die Stelle stimmen.'}</p>`;
-  if(V.known===false)return '<p>Titel und Interpret nicht gewusst.</p>';
-  if(!o||V.teams[V.turn].chips)return '';
-  return me==V.turn?'<p>Titel und Interpret gewusst? Wartet, bis ein anderes Team das bestätigt.</p>':`<div class="box stack" style="margin-bottom:16px"><b>Hat ${name(V.turn)} vor dem Auflösen Titel und Interpret gesagt?</b>${judge()}</div>`};
+const verdict=me=>{
+  const o=V.win===V.turn,k=V.known,w=name(V.turn);
+  if(!o)return `<p>${k?'Titel und Interpret gewusst. ':''}Für ein Veto muss auch die Stelle stimmen.</p>`;
+  if(V.teams[V.turn].chips&&!V.bonus)return `<p>${w} hat schon ein Veto, mehr als eins geht nicht.</p>`;
+  const t=V.bonus?`<p style="font-weight:800">Bestätigt. ${w} verdient ein Veto!</p>`:k===false?'<p>Titel und Interpret nicht gewusst, kein Veto.</p>':'';
+  return me==V.turn?t||'<p>Titel und Interpret gewusst? Ein anderes Team muss das jetzt bestätigen.</p>':`${t}<div class="box stack" style="margin-bottom:16px"><b>Hat ${w} vor dem Auflösen Titel und Interpret gesagt?</b>${judge()}</div>`};
 const own=me=>me!=null&&me!=V.turn?`<details><summary>Euer Zeitstrahl</summary>${V.teams[me].cards.map(card).join('')}</details>`:'';
 const RULES=`<details class="box"><summary>So geht's</summary><ol><li>Ein Handy erstellt das Spiel und spielt die Musik. Am besten eine Box verbinden.</li><li>Die anderen treten mit Code, Link oder QR-Code bei. Mehrere Handys können im selben Team sein.</li><li>Das Team am Zug hört die Hörprobe und tippt an, wo der Song im Zeitstrahl hingehört.</li><li>Sagt dazu Titel und Interpret laut, bevor ihr festlegt. Jemand aus einem anderen Team schaut nach und bestätigt. Stimmt alles, verdient ihr euch ein Veto. Ihr könnt immer nur eins haben.</li><li>Mit dem Veto tippt ihr bei einem anderen Team auf eine andere Stelle. Habt ihr recht, bekommt ihr den Song. Das Veto ist danach weg, bis ihr ein neues verdient.</li><li>Statt für ein Veto könnt ihr es auch gegen einen neuen Song eintauschen, wenn ihr dran seid.</li><li>Wer zuerst genug Songs hat, gewinnt.</li></ol></details>`;
 const armed=a=>sure.a==a&&Date.now()-sure.t<4000;
@@ -231,7 +242,7 @@ function view(){
     return `<h1>Jahrgang</h1><div class="stack" style="margin-top:14px"><div class="box" style="text-align:center"><div>Spielcode</div><div class="code">${esc(code)}</div>${q}${btn('share','Link teilen')}</div>
     ${me==null?join(true):`<p>Ihr seid <b>${name(me)}</b>.${host?'':' Gleich geht es los.'}</p>`}
     ${me!=null&&V.teams.length?`<div class="box stack"><b>Dabei sind</b>${V.teams.map((t,i)=>`<div class="team"><span style="flex:1;overflow-wrap:anywhere">${esc(t.n)}</span>${host?btn('kick','Entfernen','plain',i):''}</div>`).join('')}</div>`:''}
-    ${host?`<div class="row"><label for="mode">Musik<select id="mode">${opts([['mix','Gemischt'],['int','International'],['de','Deutsch']],V.mode)}</select></label><label for="from">Zeitraum<select id="from">${opts([[1950,'Alles'],[1980,'Ab 1980'],[1990,'Ab 1990'],[2000,'Ab 2000']],V.from)}</select></label><label for="goal">Songs zum Sieg<select id="goal">${opts([[5,5],[7,7],[10,10]],V.goal)}</select></label></div>${btn('start',V.teams.length<2?'Es fehlt noch ein Team':'Spiel starten','go','',V.teams.length<2)}`:''}
+    ${host?`<div class="row"><label for="mode" style="flex-basis:100%">Edition<select id="mode">${opts(Object.entries(EDITIONS).map(([k,e])=>[k,e[0]+' ('+songsOf(k,1950).length+' Songs)']),V.mode)}</select></label><label for="from">Zeitraum<select id="from" ${EDITIONS[V.mode][2]?'disabled':''}>${opts([[1950,'Alles'],[1980,'Ab 1980'],[1990,'Ab 1990'],[2000,'Ab 2000']],V.from)}</select></label><label for="goal">Songs zum Sieg<select id="goal">${opts([[5,5],[7,7],[10,10]],V.goal)}</select></label></div>${songsOf(V.mode,V.from).length<V.teams.length*V.goal*1.5?'<p>Für so viele Teams hat diese Edition wenig Songs. Stellt am besten weniger Songs zum Sieg ein.</p>':''}${btn('start',V.teams.length<2?'Es fehlt noch ein Team':'Spiel starten','go','',V.teams.length<2)}`:''}
     ${RULES}${(host?ask('leave','Spiel beenden','Für alle beenden?'):btn('leave','Verlassen','plain'))}</div>`;
   }
   if(P=='win')return `<h1>${name(V.win)} gewinnt!</h1>${DISC}${V.teams[V.win].cards.map(card).join('')}<div class="stack" style="margin-top:16px">${host?btn('again','Noch eine Runde','go')+btn('lobby','Teams ändern','plain'):''}${(host?ask('leave','Spiel beenden','Für alle beenden?'):btn('leave','Verlassen','plain'))}</div>`;
@@ -245,12 +256,17 @@ function view(){
   if(host)h+=`<details style="margin-top:20px"><summary>Spielleitung</summary><div class="stack"><p>Spielcode ${esc(code)}</p>${P=='place'?btn('skip','Zug überspringen','plain'):''}${P=='veto'?btn('reveal','Jetzt auflösen','plain'):''}${P=='reveal'&&V.win===V.turn&&(V.bonus||!V.teams[V.turn].chips)?btn('bonus',V.bonus?'Veto wieder wegnehmen':'Veto geben','plain'):''}</div></details>`+CTRL();
   return h;
 }
-let last='';
+let last='',html='',hold=false,late=false;
+// Während der Finger auf dem Bildschirm liegt, wird nichts neu aufgebaut, sonst geht der Tipp verloren
+let ht=0;addEventListener('pointerdown',()=>{hold=true;clearTimeout(ht);ht=setTimeout(()=>{hold=false;if(late)render()},1500)},true);
+for(const e of['pointerup','pointercancel'])addEventListener(e,()=>setTimeout(()=>{hold=false;if(late)render()},60),true);
 function render(){
+  if(hold){late=true;return}late=false;
+  const h=view();if(h===html){bar();return}html=h;
   const f=document.activeElement,id=f&&app.contains(f)&&f.id,pos=id&&f.selectionStart,op=[...app.querySelectorAll('details')].map(d=>d.open);
   const key=code+(V?V.phase+V.step:'');
   document.body.style.setProperty('--bg',V&&!['lobby'].includes(V.phase)?COL[V.phase=='win'?V.win:V.turn]:COL[0]);
-  app.innerHTML=view();bar();
+  app.innerHTML=h;bar();
   if(key!=last){last=key;scrollTo(0,0)}else app.querySelectorAll('details').forEach((d,i)=>d.open=!!op[i]);
   const e=id&&$(id);if(e){e.focus();try{e.setSelectionRange(pos,pos)}catch(x){}}
 }

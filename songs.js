@@ -1,4 +1,4 @@
-// Jahr|Titel|Interpret. Abschnitte durch # getrennt: international, deutsch, international, deutsch.
+// Jahr|Titel|Interpret. Abschnitte durch # getrennt: international, deutsch, international, deutsch, Klassik (mit Suchwörtern), deutsch.
 // Neue Songs nur am Ende eines neuen Abschnitts ergänzen und VER in index.html erhöhen, laufende Spiele merken sich die Position.
 const RAW=`1956|Hound Dog|Elvis Presley
 1957|Jailhouse Rock|Elvis Presley
@@ -622,7 +622,7 @@ const RAW=`1956|Hound Dog|Elvis Presley
 2015|Ham kummst|Seiler und Speer
 2016|Musik sein|Wincent Weiss
 2016|Chöre|Mark Forster
-2016|Oft gefragt|AnnenMayKantereit
+2015|Oft gefragt|AnnenMayKantereit
 2016|Palmen aus Plastik|Bonez MC
 2019|Cherry Lady|Capital Bra
 2019|Radio|Rammstein
@@ -630,11 +630,78 @@ const RAW=`1956|Hound Dog|Elvis Presley
 2022|Dicht im Flieger|Julian Sommer
 2022|Sie weiß|Ayliva
 2023|Mädchen auf dem Pferd|Luca-Dante Spadafora
+#
+1725|Der Frühling (Vier Jahreszeiten)|Antonio Vivaldi|spring,primavera,fruhling
+1725|Der Winter (Vier Jahreszeiten)|Antonio Vivaldi|winter,inverno
+1741|Hallelujah (Messiah)|Georg Friedrich Händel|hallelujah
+1787|Eine kleine Nachtmusik|Wolfgang Amadeus Mozart|nachtmusik
+1791|Königin der Nacht (Die Zauberflöte)|Wolfgang Amadeus Mozart|holle rache
+1791|Lacrimosa (Requiem)|Wolfgang Amadeus Mozart|lacrimosa
+1801|Mondscheinsonate|Ludwig van Beethoven|moonlight,mondschein
+1808|5. Sinfonie (Schicksalssinfonie)|Ludwig van Beethoven|symphony no 5,sinfonie nr 5
+1810|Für Elise|Ludwig van Beethoven|elise
+1816|Figaro-Arie (Der Barbier von Sevilla)|Gioachino Rossini|largo al factotum
+1824|Ode an die Freude (9. Sinfonie)|Ludwig van Beethoven|ode to joy,ode an die freude,freude schoner
+1825|Ave Maria|Franz Schubert|ave maria
+1829|Wilhelm Tell Ouvertüre|Gioachino Rossini|william tell,guillaume tell,wilhelm tell
+1842|Hochzeitsmarsch|Felix Mendelssohn|wedding march,hochzeitsmarsch
+1842|Gefangenenchor (Nabucco)|Giuseppe Verdi|va pensiero
+1848|Radetzky-Marsch|Johann Strauss I|radetzky
+1851|La donna è mobile (Rigoletto)|Giuseppe Verdi|donna e mobile
+1867|An der schönen blauen Donau|Johann Strauss II|blue danube,blauen donau
+1869|Ungarischer Tanz Nr. 5|Johannes Brahms|hungarian dance,ungarische
+1870|Walkürenritt|Richard Wagner|ride of the valkyries,walkurenritt,ritt der walkuren
+1874|Dies irae (Requiem)|Giuseppe Verdi|dies irae
+1875|Habanera (Carmen)|Georges Bizet|habanera,amour est un oiseau
+1876|In der Halle des Bergkönigs|Edvard Grieg|mountain king,bergkonig
+1876|Morgenstimmung|Edvard Grieg|morning mood,morgenstimmung
+1877|Schwanensee|Pyotr Ilyich Tchaikovsky|swan lake,schwanensee
+1886|Der Schwan (Karneval der Tiere)|Camille Saint-Saëns|swan,cygne,schwan
+1888|Gymnopédie Nr. 1|Erik Satie|gymnopedie
+1892|Tanz der Zuckerfee (Der Nussknacker)|Pyotr Ilyich Tchaikovsky|sugar plum,zuckerfee
+1893|Sinfonie „Aus der Neuen Welt“|Antonín Dvořák|new world,neuen welt
+1896|Also sprach Zarathustra|Richard Strauss|zarathustra
+1900|Hummelflug|Nikolai Rimsky-Korsakov|bumblebee,hummelflug
+1902|The Entertainer|Scott Joplin|entertainer
+1905|Clair de lune|Claude Debussy|clair de lune
+1924|Rhapsody in Blue|George Gershwin|rhapsody in blue
+1926|Nessun dorma (Turandot)|Giacomo Puccini|nessun dorma
+1928|Boléro|Maurice Ravel|bolero
+1937|O Fortuna (Carmina Burana)|Carl Orff|fortuna
+1942|Säbeltanz|Aram Khachaturian|sabre dance,saber dance,sabeltanz
+#
+1967|Mama|Heintje
+1971|Akropolis adieu|Mireille Mathieu
+1972|Eine neue Liebe ist wie ein neues Leben|Jürgen Marcus
+1973|Immer wieder sonntags|Cindy & Bert
+1974|Du kannst nicht immer siebzehn sein|Chris Roberts
+1975|Wann wird's mal wieder richtig Sommer|Rudi Carrell
+1975|Ein Lied kann eine Brücke sein|Joy Fleming
+1976|Die kleine Kneipe|Peter Alexander
+1978|Kreuzberger Nächte|Gebrüder Blattschuss
+1979|Moskau|Dschinghis Khan
+1981|Lieb mich ein letztes Mal|Roland Kaiser
+1982|Adios Amor|Andy Borg
+1983|Wahnsinn|Wolfgang Petry
+1984|Joana|Roland Kaiser
+1990|Ich hab' geträumt von dir|Matthias Reim
+1992|Verlieben, verloren, vergessen, verzeih'n|Wolfgang Petry
+1999|Zehn nackte Friseusen|Mickie Krause
+2003|Viva Colonia|Höhner
+2007|Das rote Pferd|Markus Becker
+2009|Das geht ab!|Frauenarzt
+2011|Schatzi, schenk mir ein Foto|Mickie Krause
+2011|I sing a Liad für di|Andreas Gabalier
+2014|Warum hast du nicht nein gesagt|Roland Kaiser
+2015|Hulapalu|Andreas Gabalier
+2016|Johnny Däpp|Lorenz Büffel
+2017|Herzbeben|Helene Fischer
 `;
-const SONGS=RAW.split('#').flatMap((p,d)=>p.trim().split('\n').map(l=>{const[y,t,a]=l.split('|');return{y:+y,t,a,d:d%2}}));
+const SONGS=RAW.split('#').flatMap((p,d)=>p.trim().split('\n').map(l=>{const[y,t,a,q]=l.split('|');return{y:+y,t,a,d:d%2,q:q&&q.split(',')}}));
 const norm=s=>s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,' ').trim();
 // Sucht im iTunes-Ergebnis die passende Aufnahme und verwirft Cover, Karaoke und Remixe
 function matches(results,s){
+  if(s.q){const c=norm(s.a).split(' ').filter(w=>w.length>2).pop();return results.filter(r=>r.previewUrl&&s.q.some(q=>norm(r.trackName||'').includes(q))&&norm(r.trackName+' '+r.artistName+' '+r.collectionName).includes(c)&&!/karaoke|remix|lofi|lo-fi|sleep|baby/i.test(r.trackName+' '+r.collectionName))}
   const t=norm(s.t.replace(/\(.*?\)/g,' '))||norm(s.t),a=norm(s.a).split(' ').filter(w=>w!='the'&&w!='die')[0]||norm(s.a);
   return results.filter(r=>r.previewUrl&&norm(r.artistName||'').includes(a)&&norm(r.trackName||'').includes(t)&&!/karaoke|tribute|cover|instrumental/i.test(r.trackName+' '+r.artistName+' '+r.collectionName));
 }
@@ -642,3 +709,21 @@ function pick(results,s){
   const bad=r=>/live|remix|mix\b|acoustic|version|edit|sped|slowed/i.test(r.trackName)?1:0;
   return matches(results,s).sort((x,y)=>bad(x)-bad(y))[0]||null;
 }
+
+// Suchtext für die Hörprobe
+const query=s=>s.q?s.a.split(' ').pop()+' '+s.q[0]:s.t+' '+s.a;
+/* ---------- Editionen: eigene Zusammenstellung nach Interpreten ---------- */
+const by=x=>{const S=new Set(x.split(';'));return s=>S.has(s.a)};
+const ROCK=by("AC/DC;Queen;KISS;Journey;Survivor;Toto;Europe;Bon Jovi;Nirvana;R.E.M.;Metallica;The Cranberries;Oasis;The Verve;Red Hot Chili Peppers;U2;The White Stripes;Linkin Park;Green Day;Kings of Leon;Coldplay;Imagine Dragons;The Rolling Stones;Creedence Clearwater Revival;The Kinks;The Animals;The Who;The Doors;Jimi Hendrix;Steppenwolf;David Bowie;Led Zeppelin;Black Sabbath;Bob Dylan;Lynyrd Skynyrd;Pink Floyd;Ramones;Fleetwood Mac;Dire Straits;The Clash;Motörhead;Iron Maiden;The Police;Bruce Springsteen;Simple Minds;Huey Lewis;Scorpions;Rage Against the Machine;Eric Clapton;Radiohead;Meat Loaf;4 Non Blondes;Lenny Kravitz;The Offspring;Alanis Morissette;Blur;Chumbawamba;The Goo Goo Dolls;Aerosmith;Liquido;Santana;blink-182;3 Doors Down;Papa Roach;System of a Down;Nickelback;Avril Lavigne;Evanescence;The Killers;Franz Ferdinand;My Chemical Romance;Snow Patrol;Muse;Kaiser Chiefs;Foo Fighters;Foster the People;The Black Keys;Arctic Monkeys;Panic! At The Disco;Måneskin;Tina Turner;Chuck Berry;Elvis Presley;twenty one pilots;Rammstein;Die Toten Hosen;Die Ärzte;Spider Murphy Gang;Marius Müller-Westernhagen;Sportfreunde Stiller;Wir sind Helden;Unheilig;Silbermond;Juli;Tokio Hotel;Udo Lindenberg;Klaus Lage;Spliff;AnnenMayKantereit");
+const SCHLAGER=by("Drafi Deutscher;Michael Holm;Bata Illic;Rex Gildo;Bernd Clüver;Udo Jürgens;Reinhard Mey;Jürgen Drews;Dschinghis Khan;Roland Kaiser;Nicole;Matthias Reim;Guildo Horn;DJ Ötzi;Stefan Raab;Yvonne Catterfeld;Helene Fischer;Almklausi & Specktakel;DJ Robin & Schürze;Roy Black;Vicky Leandros;Marianne Rosenberg;Peter Maffay;Klaus & Klaus;Julian Sommer;Luca-Dante Spadafora;Josh.;Zlatko & Jürgen;Seiler und Speer;Die Atzen;Markus;EAV;STS;Spider Murphy Gang;Heintje;Mireille Mathieu;Jürgen Marcus;Cindy & Bert;Chris Roberts;Rudi Carrell;Joy Fleming;Peter Alexander;Gebrüder Blattschuss;Andy Borg;Wolfgang Petry;Mickie Krause;Höhner;Markus Becker;Frauenarzt;Andreas Gabalier;Lorenz Büffel");
+const HIPHOP=by("Vanilla Ice;Coolio;Eminem;OutKast;The Black Eyed Peas;Usher;JAY-Z;Macklemore & Ryan Lewis;Drake;The Sugarhill Gang;Grandmaster Flash;MC Hammer;House of Pain;The Notorious B.I.G.;2Pac;Fugees;Lauryn Hill;TLC;Dr. Dre;Mary J. Blige;Nelly;50 Cent;Snoop Dogg;Akon;Flo Rida;Wiz Khalifa;Kendrick Lamar;Post Malone;Childish Gambino;24kGoldn;Lil Nas X;SZA;Doja Cat;Beyoncé;Rihanna;Alicia Keys;The Kid LAROI;Shaggy;The Weeknd;Daddy Yankee;Bad Bunny;Shaboozey;Milli Vanilli;Bomfunk MC's;Die Fantastischen Vier;Fettes Brot;Seeed;Peter Fox;Marteria;Cro;Sido;Namika;Bausa;Juju;Apache 207;Udo Lindenberg & Apache 207;Ski Aggu;Shirin David;Bonez MC;Capital Bra;Tic Tac Toe;Ayliva");
+const DANCE=by("Snap!;Haddaway;Aqua;Lou Bega;Eric Prydz;Duck Sauce;LMFAO;Avicii;Daft Punk;Major Lazer;The Chainsmokers;Dynoro;David Guetta;Donna Summer;Depeche Mode;New Order;The Human League;Soft Cell;Eurythmics;Technotronic;Black Box;Dr. Alban;Culture Beat;2 Unlimited;Rednex;Scooter;Faithless;The Prodigy;Gala;Stardust;Fatboy Slim;Darude;Bomfunk MC's;Bob Sinclar;Stromae;Yolanda Be Cool;Swedish House Mafia;Martin Garrix;Clean Bandit;Alan Walker;Calvin Harris;Joel Corry;cassö;Kraftwerk;Mo-Do;Polarkreis 18;Die Atzen;Tones and I;Lady Gaga;O-Zone;Modern Talking;Kylie Minogue;Loreen;Sophie Ellis-Bextor;Domiziana;Pitbull");
+const SOUL=by("Bee Gees;Village People;ABBA;Aretha Franklin;Ben E. King;Ray Charles;The Temptations;James Brown;Percy Sledge;Otis Redding;Bill Withers;Stevie Wonder;Carl Douglas;Boney M.;Donna Summer;Earth, Wind & Fire;Chic;Gloria Gaynor;Michael Jackson;Diana Ross;Prince;Irene Cara;Whitney Houston;Jamiroquai;Amy Winehouse;Gnarls Barkley;Mark Ronson;Bruno Mars;Tina Turner;Wham!;George Michael;Lizzo;Duffy;Pharrell Williams;Alicia Keys;Lauryn Hill");
+const EDITIONS={
+  mix:['Alles gemischt',()=>true],int:['International',s=>!s.d],de:['Deutsch',s=>s.d],
+  pop:['Pop',s=>s.y>1979&&![ROCK,SCHLAGER,HIPHOP].some(f=>f(s))],rock:['Rock und Metal',ROCK],schlager:['Schlager und Party',SCHLAGER],
+  hiphop:['Hip-Hop und R&B',HIPHOP],dance:['Dance und Electro',DANCE],soul:['Disco, Funk und Soul',SOUL],
+  oldies:['Oldies bis 1979',s=>s.y<1980,1],e80:['80er',s=>s.y>1979&&s.y<1990,1],e90:['90er',s=>s.y>1989&&s.y<2000,1],e00:['2000er',s=>s.y>1999&&s.y<2010,1],e10:['Ab 2010',s=>s.y>2009,1],
+  klassik:['Klassik (Beethoven und Co.)',s=>!!s.q,1]};
+// Klassische Musik kommt nur in ihrer eigenen Edition vor. Feste Zeiträume ignorieren die Einstellung „Zeitraum“.
+const songsOf=(mode,from)=>{const[,f,fix]=EDITIONS[mode]||EDITIONS.mix;return SONGS.map((s,i)=>i).filter(i=>{const s=SONGS[i];return!!s.q==(mode=='klassik')&&f(s)&&(fix||s.y>=from)})};
