@@ -45,7 +45,7 @@ ol{padding-left:22px;margin:8px 0}li{margin:6px 0}summary{font-weight:800;min-he
 {
 const $=i=>document.getElementById(i),app=$('app'),au=$('au');
 const LOCAL=['localhost','127.0.0.1'].includes(location.hostname);
-const BROKER=LOCAL?{E:'ws://localhost:8888'}:{E:'wss://broker.emqx.io:8084/mqtt',H:'wss://broker.hivemq.com:8884/mqtt'};
+const BROKER=LOCAL?{E:'ws://localhost:8888'}:{C:'wss://mqtt.eclipseprojects.io:443/mqtt',E:'wss://broker.emqx.io:8084/mqtt',H:'wss://broker.hivemq.com:8884/mqtt'};
 const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',MAX=5;
 const COL=['#ffc928','#7fd6ff','#ffa9c6','#a8e05f','#ffab5c','#cdb9ff','#6fe3c4','#f3e9d2'];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -121,8 +121,8 @@ function push(){
 /* ---------- Verbindung ---------- */
 function connect(letter,ok,fail){
   if(cli){cli.end(true);cli=null}
-  const c=mqtt.connect(BROKER[letter],{clientId:'jg_'+PID+'_'+rnd(4),connectTimeout:8000,reconnectPeriod:2000,keepalive:20});cli=c;
-  let first=true;const to=setTimeout(()=>{if(first&&fail){first=false;c.end(true);fail()}},9000);
+  const c=mqtt.connect(BROKER[letter],{clientId:'jg_'+PID+'_'+rnd(4),connectTimeout:7000,reconnectPeriod:2000,keepalive:20});cli=c;
+  let first=true;const to=setTimeout(()=>{if(first&&fail){first=false;c.end(true);fail()}},7000);
   c.on('connect',()=>{if(c!==cli)return;if(first){first=false;clearTimeout(to);ok()}sub();net()});
   c.on('close',net);c.on('error',()=>{});
   c.on('message',(tp,b)=>{if(c!==cli)return;let m;try{m=JSON.parse(b.toString())}catch(e){return}
@@ -195,7 +195,7 @@ function join(lobby){
 }
 function view(){
   if(!code)return `<h1>Jahrgang</h1><p>Song hören, Jahr schätzen, richtig einsortieren.</p>${DISC}<div class="stack">${err?`<p class="err">${esc(err)}</p>`:''}
-  ${btn('create',busy?'Moment …':'Neues Spiel erstellen','go','',busy)}<div class="box stack"><label for="code">Spielcode<input id="code" maxlength="6" placeholder="z. B. E7KQ2M" autocapitalize="characters" autocomplete="off" value="${esc(draft.code)}"></label>${btn('enter','Mitspielen')}</div>${RULES}<p style="font-size:14px">Teamnamen und Spielzüge laufen über einen öffentlichen Server. Nehmt Spitznamen. Hörproben von Apple Music.</p></div>`;
+  ${btn('create',busy?'Moment …':'Neues Spiel erstellen','go','',busy)}<div class="box stack"><label for="code">Spielcode<input id="code" maxlength="6" placeholder="z. B. C7KQ2M" autocapitalize="characters" autocomplete="off" value="${esc(draft.code)}"></label>${btn('enter','Mitspielen')}</div>${RULES}<p style="font-size:14px">Teamnamen und Spielzüge laufen über einen öffentlichen Server. Nehmt Spitznamen. Hörproben von Apple Music.</p></div>`;
   if(!V)return `<h1>Jahrgang</h1><p>Spiel ${esc(code)} wird gesucht …</p>${DISC}${btn('leave','Zurück','plain')}`;
   const me=V.members[PID],host=!!H,mine=me!=null&&me===V.turn,P=V.phase;
   if(P=='lobby'){

@@ -6,4 +6,4 @@ Musik-Partyspiel im Browser: Hörprobe anhören und den Song an der richtigen St
 - `songs.js`: Songliste, eine Zeile pro Song (`Jahr|Titel|Interpret`)
 - `previews.json`: Links zu den Hörproben, wird von der Action „Hörproben aktualisieren“ erzeugt
 
-Der Spielstand liegt auf dem Handy, das das Spiel erstellt hat, und wird über einen öffentlichen MQTT-Broker (EMQX, ersatzweise HiveMQ) verteilt. Deshalb keine vollen Namen verwenden. Die Hörproben kommen von Apple.
+Der Spielstand liegt auf dem Handy, das das Spiel erstellt hat, und wird über einen öffentlichen MQTT-Broker (Eclipse, ersatzweise EMQX oder HiveMQ) verteilt. Deshalb keine vollen Namen verwenden. Die Hörproben kommen von Apple.
