@@ -39,14 +39,14 @@ ol{padding-left:22px;margin:8px 0}li{margin:6px 0}summary{font-weight:800;min-he
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body>
 <div id="net" role="status"></div><div id="bar"><button id="pp">Song abspielen</button></div>
-<main id="app"></main><audio id="au" loop playsinline preload="auto"></audio>
+<main id="app"></main><audio id="au" playsinline preload="auto"></audio>
 <script src="mqtt.min.js"></script><script src="qrcode.js"></script><script src="songs.js?v=3"></script>
 <script>
 {
 const $=i=>document.getElementById(i),app=$('app'),au=$('au');
 const LOCAL=['localhost','127.0.0.1'].includes(location.hostname);
 const BROKER=LOCAL?{E:'ws://localhost:8888'}:{C:'wss://mqtt.eclipseprojects.io:443/mqtt',E:'wss://broker.emqx.io:8084/mqtt',H:'wss://broker.hivemq.com:8884/mqtt'};
-const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',VER=3;
+const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',VER=4;
 const COL=['#ffc928','#7fd6ff','#ffa9c6','#a8e05f','#ffab5c','#cdb9ff','#6fe3c4','#f3e9d2'];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
@@ -59,7 +59,7 @@ if(!PID){PID=ls.get('jg-pid')||rnd(12);ls.set('jg-pid',PID)}
 
 // H: vollständiger Stand (nur beim Host). V: öffentlicher Stand, den alle anzeigen.
 let sure={};
-let H=null,V=null,code='',cli=null,seenAt=0,err='',draft={name:'',code:''},PREV={},audioFor=null,wantPlay=false,busy=false;
+let H=null,V=null,code='',cli=null,seenAt=0,err='',draft={name:'',code:'',gt:'',ga:''},alts={},rec=null,PREV={},audioFor=null,wantPlay=false,busy=false;
 const topic=x=>'jahrgang-musikspiel/'+code+'/'+x;
 
 /* ---------- Spielregeln (Host) ---------- */
@@ -75,14 +75,25 @@ function draw(){
 const fits=(cards,slot,y)=>(slot==0||SONGS[cards[slot-1]].y<=y)&&(slot==cards.length||SONGS[cards[slot]].y>=y);
 const add=(t,i)=>{t.cards.push(i);t.cards.sort((a,b)=>SONGS[a].y-SONGS[b].y)};
 const go=p=>{H.phase=p;H.step++};
-function round(){H.song=draw();H.slot=null;H.vetos=[];H.pass=[];H.bonus=false;H.win=null;go('place');loadSong()}
+function round(){H.song=draw();H.slot=null;H.vetos=[];H.pass=[];H.bonus=false;H.guess=null;H.right=null;H.win=null;go('place');loadSong()}
 function begin(first){H.teams.forEach(t=>{t.chips=0;t.cards=[]});H.song=null;H.first=H.turn=first;H.teams.forEach(t=>t.cards.push(draw()));round()}
 const open=()=>H.teams.map((t,i)=>i).filter(i=>i!=H.turn&&H.teams[i].chips>0&&!H.pass.includes(i)&&!H.vetos.some(v=>v.t==i));
 const full=()=>H.vetos.length>=H.teams[H.turn].cards.length;
+// Vergleicht Antworten großzügig: Tippfehler, Klammerzusätze, Artikel und Nachnamen sind erlaubt
+const flat=x=>norm(x=x.replace(/([a-z])!(?=[a-z])/gi,'$1i')).replace(/\b(the|der|die|das)\b/g,' ').replace(/([aou])e/g,'$1').replace(/ /g,'')||norm(x).replace(/ /g,'');
+function lev(a,b){let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const q=[i];for(let j=1;j<=b.length;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]!=b[j-1]));p=q}return p[b.length]}
+function hit(guess,target,artist){
+  const T=[target,target.replace(/\(.*?\)/g,' ')];
+  if(artist){const parts=target.split(/\s*(?:&|,|\+|\bund\b|\bfeat\.?)\s*/i);T.push(...parts);const w=norm(target).split(' ').pop();if(w.length>3)T.push(w)}
+  return guess.some(g=>{const x=flat(g);return x&&T.some(t=>{const y=flat(t);return y&&(lev(x,y)<=(y.length<4?0:1+Math.floor(y.length/8))||(y.length>4&&x.includes(y)))})});
+}
 function reveal(){
   const c=H.teams[H.turn].cards,y=SONGS[H.song].y;let w=null;
   if(fits(c,H.slot,y))w=H.turn;else{const v=H.vetos.find(v=>fits(c,v.slot,y));if(v)w=v.t}
-  H.win=w;if(w!=null)add(H.teams[w],H.song);go('reveal');
+  H.win=w;if(w!=null)add(H.teams[w],H.song);
+  const S=SONGS[H.song],T=H.teams[H.turn],G=H.guess||{t:[],a:[]};H.right=[hit(G.t,S.t),hit(G.a,S.a,true)];
+  if(w===H.turn&&H.right[0]&&H.right[1]&&!T.chips){H.bonus=true;T.chips=1}
+  go('reveal');
 }
 function act(pid,m){
   if(!H||!m||typeof m!='object')return;
@@ -101,13 +112,13 @@ function act(pid,m){
     else if(a=='set'&&m.v){if(['mix','int','de'].includes(m.v.mode))H.mode=m.v.mode;if(+m.v.from)H.from=+m.v.from;if(+m.v.goal)H.goal=+m.v.goal}
     else return;
   }else if(P=='place'&&a=='slot'&&mine&&okSlot)H.slot=m.v;
-  else if(P=='place'&&a=='lock'&&mine&&H.slot!=null){go('veto');if(!open().length)reveal()}
+  else if(P=='place'&&a=='lock'&&mine&&H.slot!=null){const c=l=>(Array.isArray(l)?l:[]).filter(x=>typeof x=='string'&&x.trim()).slice(0,6).map(x=>x.slice(0,80));H.guess={t:c(m.v&&m.v.t),a:c(m.v&&m.v.a)};go('veto');if(!open().length)reveal()}
   else if(P=='place'&&a=='swap'&&mine&&T.chips>0){T.chips--;round()}
   else if(P=='place'&&a=='skip'&&host){H.turn=(H.turn+1)%H.teams.length;round()}
   else if(P=='veto'&&a=='veto'&&t!=null&&open().includes(t)&&okSlot&&m.v!=H.slot&&!H.vetos.some(v=>v.slot==m.v)){H.teams[t].chips--;H.vetos.push({t,slot:m.v});if(!open().length||full())reveal()}
   else if(P=='veto'&&a=='pass'&&t!=null&&open().includes(t)){H.pass.push(t);if(!open().length)reveal()}
   else if(P=='veto'&&a=='reveal'&&host)reveal();
-  else if(P=='reveal'&&a=='bonus'&&(mine||host)&&H.win===H.turn&&(H.bonus||T.chips<1)){H.bonus=!H.bonus;T.chips=H.bonus?1:0}
+  else if(P=='reveal'&&a=='bonus'&&host&&H.win===H.turn&&(H.bonus||T.chips<1)){H.bonus=!H.bonus;T.chips=H.bonus?1:0}
   else if(P=='reveal'&&a=='next'&&(mine||host)){if(H.win!=null&&H.teams[H.win].cards.length>=H.goal){stop();go('win')}else{H.turn=(H.turn+1)%H.teams.length;round()}}
   else if(P=='win'&&a=='again'&&host)begin((H.first+1)%H.teams.length);
   else if(P=='win'&&a=='lobby'&&host){H.song=null;go('lobby')}
@@ -115,8 +126,8 @@ function act(pid,m){
   push();
 }
 function push(){
-  if(!H)return;const{seen,song,...o}=H;
-  V={...o,ver:VER,song:H.phase=='reveal'?song:null,open:H.phase=='veto'?open():[]};ls.set('jg-host',H);
+  if(!H)return;const{seen,song,guess,...o}=H;
+  V={...o,ver:VER,song:H.phase=='reveal'?song:null,guess:H.phase=='reveal'&&guess?[guess.t[0]||'',guess.a[0]||'']:null,open:H.phase=='veto'?open():[]};ls.set('jg-host',H);
   if(cli&&cli.connected)cli.publish(topic('state'),JSON.stringify(V),{retain:true,qos:1});
   render();
 }
@@ -162,12 +173,16 @@ async function loadSong(auto=true){
   const i=H.song;audioFor=null;au.pause();bar();
   const p=await lookup(SONGS[i]);if(!H||H.song!==i)return;
   if(!p){if(H.phase=='place'&&(H.miss=(H.miss||0)+1)<6){round();push()}else{err='Hörprobe nicht gefunden.';bar()}return}
-  H.miss=0;audioFor=i;au.src=p[0];
+  H.miss=0;audioFor=i;done=false;au.src=p[0];
   if('mediaSession'in navigator)try{navigator.mediaSession.metadata=new MediaMetadata({title:'Welches Jahr?',artist:'Jahrgang'})}catch(e){}
   if(auto)au.play().catch(()=>{});bar();
 }
+// Nach höchstens 30 Sekunden ist Schluss, auch bei längeren Hörproben
+const LIMIT=30;let done=false;
+au.addEventListener('timeupdate',()=>{if(au.currentTime>=LIMIT&&!au.paused){done=true;au.pause()}});
+au.addEventListener('play',()=>{if(done||au.currentTime>=LIMIT){done=false;au.currentTime=0}});
 function stop(){au.pause();audioFor=null;bar()}
-function bar(){const on=H&&H.song!=null&&!['lobby','win'].includes(H.phase);$('bar').style.display=on?'flex':'none';$('pp').disabled=audioFor==null;$('pp').textContent=audioFor==null?'Song wird geladen …':au.paused?'Song abspielen':'Pause'}
+function bar(){const on=H&&H.song!=null&&!['lobby','win'].includes(H.phase);$('bar').style.display=on?'flex':'none';$('pp').disabled=audioFor==null;$('pp').textContent=audioFor==null?'Song wird geladen …':au.ended||done?'Nochmal abspielen':au.paused?'Song abspielen':'Pause'}
 for(const e of['play','pause','ended'])au.addEventListener(e,bar);
 au.addEventListener('error',()=>{if(audioFor!=null){$('pp').textContent='Song lädt nicht, nochmal tippen'}});
 $('pp').onclick=()=>{if(au.paused){if(au.error)au.load();au.play().catch(()=>{$('pp').textContent='Song lädt nicht, nochmal tippen'})}else au.pause()};
@@ -187,8 +202,22 @@ function line(a){
     return btn(a||'x',l,'slot'+(V.slot===k?' sel':''),k,d)+(id!=null?card(id):'');
   }).join('');
 }
+const answer=()=>{const g=V.guess,x=V.right||[];if(!g||!(g[0]||g[1]))return '<p>Titel und Interpret: keine Antwort.</p>';
+  return `<div class="box"><b>Antwort von ${name(V.turn)}</b>${[['Titel',0],['Interpret',1]].map(([l,i])=>`<div>${l}: ${g[i]?esc(g[i]):'nichts'} (${x[i]?'richtig':'falsch'})</div>`).join('')}${V.bonus?'<p style="font-weight:800;margin-bottom:0">Veto verdient!</p>':''}</div><p></p>`};
 const own=me=>me!=null&&me!=V.turn?`<details><summary>Euer Zeitstrahl</summary>${V.teams[me].cards.map(card).join('')}</details>`:'';
-const RULES=`<details class="box"><summary>So geht's</summary><ol><li>Ein Handy erstellt das Spiel und spielt die Musik. Am besten eine Box verbinden.</li><li>Die anderen treten mit Code, Link oder QR-Code bei. Mehrere Handys können im selben Team sein.</li><li>Das Team am Zug hört die Hörprobe und tippt an, wo der Song im Zeitstrahl hingehört.</li><li>Richtig einsortiert und dazu Titel und Interpret laut gesagt? Dann verdient ihr euch ein Veto. Ihr könnt immer nur eins haben.</li><li>Mit dem Veto tippt ihr bei einem anderen Team auf eine andere Stelle. Habt ihr recht, bekommt ihr den Song. Das Veto ist danach weg, bis ihr ein neues verdient.</li><li>Statt für ein Veto könnt ihr es auch gegen einen neuen Song eintauschen, wenn ihr dran seid.</li><li>Wer zuerst genug Songs hat, gewinnt.</li></ol></details>`;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const field=(id,l)=>`<div><label for="${id}">${l}</label><div style="display:flex;gap:8px;margin-top:4px"><input id="${id}" maxlength="80" autocomplete="off" autocorrect="off" spellcheck="false" value="${esc(draft[id])}">${SR?`<button data-a="mic" data-v="${id}" style="width:auto;flex:none" aria-label="${l} sprechen">Sprechen</button>`:''}</div></div>`;
+function listen(id,b){
+  if(rec){rec.stop();return}
+  const say=t=>{const m=$('mic');if(m)m.textContent=t},st=V.step;let got=false;
+  if(H)au.pause();
+  rec=new SR();rec.lang='de-DE';rec.maxAlternatives=5;rec.interimResults=false;b.textContent='Stopp';say('Ich höre zu …');
+  rec.onresult=e=>{if(!V||V.step!=st)return;got=true;const l=[...e.results[0]].map(x=>x.transcript.trim());draft[id]=l[0];alts[id]=l;const f=$(id);if(f)f.value=l[0];say('Verstanden. Ihr könnt den Text noch ändern.')};
+  rec.onerror=e=>{got=true;say(e.error=='not-allowed'||e.error=='service-not-allowed'?'Das Mikrofon ist nicht erlaubt. Tippt die Antwort ein.':'Nichts verstanden. Nochmal versuchen oder tippen.')};
+  rec.onend=()=>{rec=null;app.querySelectorAll('[data-a=mic]').forEach(x=>x.textContent='Sprechen');if(!got)say('Nichts verstanden. Nochmal versuchen oder tippen.')};
+  try{rec.start()}catch(e){rec=null;b.textContent='Sprechen';say('Spracheingabe geht hier nicht. Tippt die Antwort ein.')}
+}
+const RULES=`<details class="box"><summary>So geht's</summary><ol><li>Ein Handy erstellt das Spiel und spielt die Musik. Am besten eine Box verbinden.</li><li>Die anderen treten mit Code, Link oder QR-Code bei. Mehrere Handys können im selben Team sein.</li><li>Das Team am Zug hört die Hörprobe und tippt an, wo der Song im Zeitstrahl hingehört.</li><li>Tippt oder sprecht dazu Titel und Interpret ein, bevor ihr festlegt. Stimmt beides und liegt der Song richtig, verdient ihr euch ein Veto. Kleine Tippfehler sind egal. Ihr könnt immer nur eins haben.</li><li>Mit dem Veto tippt ihr bei einem anderen Team auf eine andere Stelle. Habt ihr recht, bekommt ihr den Song. Das Veto ist danach weg, bis ihr ein neues verdient.</li><li>Statt für ein Veto könnt ihr es auch gegen einen neuen Song eintauschen, wenn ihr dran seid.</li><li>Wer zuerst genug Songs hat, gewinnt.</li></ol></details>`;
 const armed=a=>sure.a==a&&Date.now()-sure.t<4000;
 const ask=(a,t,q)=>btn(a,armed(a)?q:t,armed(a)?'go':'plain');
 const CTRL=()=>`<div class="row" style="margin-top:20px">${ask('restart','Neustart','Wirklich neu starten?')}${ask('leave','Spiel beenden','Für alle beenden?')}</div>`;
@@ -215,12 +244,12 @@ function view(){
   if(P=='win')return `<h1>${name(V.win)} gewinnt!</h1>${DISC}${V.teams[V.win].cards.map(card).join('')}<div class="stack" style="margin-top:16px">${host?btn('again','Noch eine Runde','go')+btn('lobby','Teams ändern','plain'):''}${(host?ask('leave','Spiel beenden','Für alle beenden?'):btn('leave','Verlassen','plain'))}</div>`;
   if(me==null)return `<h1>Mitspielen</h1><p>Das Spiel läuft schon.</p><div class="stack">${join(false)}</div>${host?CTRL():''}`;
   let h=score(me);
-  if(P=='place')h+=mine?`<h2>Ihr seid dran!</h2><p>Wohin gehört der Song?</p>${line('slot')}<div class="stack" style="margin-top:16px">${btn('lock','Festlegen','go','',V.slot==null)}${btn('swap','Veto gegen neuen Song tauschen','plain','',V.teams[me].chips<1)}</div>`
+  if(P=='place')h+=mine?`<h2>Ihr seid dran!</h2><p>Wohin gehört der Song?</p>${line('slot')}<div class="box stack" style="margin-top:16px"><b>${V.teams[me].chips?'Titel und Interpret (ihr habt schon ein Veto)':'Veto verdienen: Titel und Interpret nennen'}</b>${field('gt','Titel')}${field('ga','Interpret')}<div id="mic" role="status" style="font-size:14px"></div></div><div class="stack" style="margin-top:16px">${btn('lock','Festlegen','go','',V.slot==null)}${btn('swap','Veto gegen neuen Song tauschen','plain','',V.teams[me].chips<1)}</div>`
     :`<h2>${name(V.turn)} ist dran</h2><p>${V.teams[me].chips?'Hört mit. Gleich könnt ihr euer Veto einsetzen.':'Hört mit. Ein Veto habt ihr gerade nicht.'}</p>${line()}${own(me)}`;
   if(P=='veto')h+=V.open.includes(me)?`<h2>Stimmt das?</h2><p>${name(V.turn)} hat gewählt. Tippt eine andere Stelle an, um euer Veto einzusetzen. Danach ist es weg.</p>${line('veto')}<div style="margin-top:16px">${btn('pass','Passt so, kein Veto','go')}</div>`
     :`<h2>${mine?'Festgelegt':'Alles klar'}</h2><p>Wir warten auf ${V.open.map(name).join(', ')}.</p>${line()}`;
-  if(P=='reveal'){const s=SONGS[V.song],w=V.win;h+=`<div class="box" style="text-align:center"><div class="yr big">${s.y}</div><h2>${esc(s.t)}</h2><p>${esc(s.a)}</p></div><p style="font-weight:800;font-size:20px">${w==null?'Leider falsch. Der Song ist raus.':w==V.turn?'Richtig! Der Song geht an '+name(w)+'.':'Veto geglückt! Der Song geht an '+name(w)+'.'}</p>${mine||host?`<div class="stack">${w!=V.turn?'':V.teams[w].chips&&!V.bonus?'<p>Ein Veto ist schon da, mehr als eins geht nicht.</p>':btn('bonus',V.bonus?'Veto verdient (zurücknehmen)':'Titel und Interpret gewusst: Veto verdient')}${btn('next',w!=null&&V.teams[w].cards.length>=V.goal?'Zum Ergebnis':'Weiter','go')}</div>`:own(me)}`}
-  if(host)h+=`<details style="margin-top:20px"><summary>Spielleitung</summary><div class="stack"><p>Spielcode ${esc(code)}</p>${P=='place'?btn('skip','Zug überspringen','plain'):''}${P=='veto'?btn('reveal','Jetzt auflösen','plain'):''}</div></details>`+CTRL();
+  if(P=='reveal'){const s=SONGS[V.song],w=V.win;h+=`<div class="box" style="text-align:center"><div class="yr big">${s.y}</div><h2>${esc(s.t)}</h2><p>${esc(s.a)}</p></div><p style="font-weight:800;font-size:20px">${w==null?'Leider falsch. Der Song ist raus.':w==V.turn?'Richtig! Der Song geht an '+name(w)+'.':'Veto geglückt! Der Song geht an '+name(w)+'.'}</p>${answer()}${mine||host?`<div class="stack">${btn('next',w!=null&&V.teams[w].cards.length>=V.goal?'Zum Ergebnis':'Weiter','go')}</div>`:own(me)}`}
+  if(host)h+=`<details style="margin-top:20px"><summary>Spielleitung</summary><div class="stack"><p>Spielcode ${esc(code)}</p>${P=='place'?btn('skip','Zug überspringen','plain'):''}${P=='veto'?btn('reveal','Jetzt auflösen','plain'):''}${P=='reveal'&&V.win===V.turn&&(V.bonus||!V.teams[V.turn].chips)?btn('bonus',V.bonus?'Veto wieder wegnehmen':'Antwort gelten lassen: Veto geben','plain'):''}</div></details>`+CTRL();
   return h;
 }
 let last='';
@@ -228,11 +257,13 @@ function render(){
   const f=document.activeElement,id=f&&app.contains(f)&&f.id,pos=id&&f.selectionStart,op=[...app.querySelectorAll('details')].map(d=>d.open);
   const key=code+(V?V.phase+V.step:'');
   document.body.style.setProperty('--bg',V&&!['lobby'].includes(V.phase)?COL[V.phase=='win'?V.win:V.turn]:COL[0]);
-  app.innerHTML=view();bar();
-  if(key!=last){last=key;scrollTo(0,0)}else app.querySelectorAll('details').forEach((d,i)=>d.open=!!op[i]);
+  if(key!=last){draft.gt=draft.ga='';alts={}}
+  const say=$('mic')&&$('mic').textContent;app.innerHTML=view();bar();
+  if(key==last&&say&&$('mic'))$('mic').textContent=say;
+  if(key!=last){last=key;scrollTo(0,0);if(rec)rec.abort()}else app.querySelectorAll('details').forEach((d,i)=>d.open=!!op[i]);
   const e=id&&$(id);if(e){e.focus();try{e.setSelectionRange(pos,pos)}catch(x){}}
 }
-app.addEventListener('input',e=>{if(e.target.id in draft)draft[e.target.id]=e.target.value});
+app.addEventListener('input',e=>{if(e.target.id in draft){draft[e.target.id]=e.target.value;delete alts[e.target.id]}});
 app.addEventListener('keydown',e=>{if(e.key=='Enter'){if(e.target.id=='name')newTeam();if(e.target.id=='code')enter(draft.code)}});
 app.addEventListener('change',e=>{if(['mode','from','goal'].includes(e.target.id))send('set',{[e.target.id]:e.target.value})});
 const newTeam=()=>{send('join',{n:draft.name});draft.name=''};
@@ -244,6 +275,8 @@ app.addEventListener('click',e=>{
   else if(a=='new')newTeam();else if(a=='join')send('join',{t:v});
   else if((a=='leave'&&H||a=='restart')&&!armed(a)){sure={a,t:Date.now()};render();setTimeout(render,4100)}
   else if(a=='leave'){sure={};leave()}
+  else if(a=='mic')listen(b.dataset.v,b);
+  else if(a=='lock'){sure={};const v={t:alts.gt||[draft.gt],a:alts.ga||[draft.ga]};if(!H)b.disabled=true;send(a,v)}
   else if(a=='reload')location.reload();
   else{sure={};if(a!='slot'&&!H)b.disabled=true;send(a,v)}
 });
